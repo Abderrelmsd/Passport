@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RepositoryUrl>https://github.com/Abderrelmsd/Passport</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Abderrelmsd/Passport</PackageProjectUrl>
+    <PackageId>Passport</PackageId>
+    <Description>Embedded identity, tenancy and authorization: password/OIDC/SAML/LDAP/passkey auth methods, MFA (TOTP), tenant-owned roles over a fixed permission catalog, permission-bearing session tokens.</Description>
+    <RootNamespace>Passport</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.12" />
+    <PackageReference Include="Cipher" Version="0.1.0" />
+    <PackageReference Include="Bedrock" Version="0.1.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Passport.Tests" />
+  </ItemGroup>
+</Project>
