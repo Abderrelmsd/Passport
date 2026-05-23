@@ -1,0 +1,86 @@
+# Passport
+
+Embedded identity, tenancy and authorization for a product. Passport is a library, not an auth server: each product references it, owns its own database and auth schema, and exposes its own API.
+
+It covers tenants, users (principals), roles and permissions, several sign-in methods, multi-factor authentication (MFA), sessions, and the ASP.NET Core wiring to protect endpoints.
+
+## Install
+
+```bash
+dotnet add package Passport
+```
+
+## Quick start
+
+```csharp
+services.AddCipher(); services.AddBedrock(o => { /* ... */ });
+services.AddPassport(PermissionCatalog.FromTypes(typeof(Permissions)));
+services.AddPassportBedrockData();                      // Postgres through Bedrock, RLS on every table
+services.AddPassportWeb();                        // the "Passport" bearer scheme and [RequirePermission]
+app.UseAuthentication(); app.UsePassportTenant(); app.UseAuthorization();
+
+// two-step login
+var r = await auth.AuthenticateAsync(new PasswordAuthRequest("acme", "alice@x.io", password));
+//   AuthSuccess(token, permissions...) | AuthMfaRequired(challengeId) | AuthFailure(reason)
+var done = await auth.VerifyMfaAsync("acme", challengeId, totpOrRecoveryCode);
+
+[RequirePermission("orders.read")]                      // checked from the token, no database call per request
+```
+
+## Permissions and roles
+
+Permissions are a fixed catalog defined in code as `public const string` fields (mark them with `[Permission("description")]`). Tenants build **roles** out of those permissions, and Passport only accepts catalog permissions when a role is created or updated. Permissions themselves are not tenant data.
+
+## Sign-in methods
+
+Password, OIDC, SAML, LDAP and passkeys, each stored in its own table.
+
+Passport does not implement the protocols. The handshake is delegated: OIDC and SAML through your ASP.NET handlers (`ExternalAuthRequest`), LDAP binds through `ILdapAuthenticator`, and WebAuthn through `IPasskeyVerifier` (Fido2NetLib is the natural choice). Passport maps the verified identity to a principal, applies the MFA policy and issues the session. No default SAML, WebAuthn or LDAP implementation ships in v0.1.
+
+## MFA
+
+TOTP (RFC 6238) plus recovery codes.
+- MFA is required per **role** and per **principal** only. A principal override (true or false) wins outright; otherwise any role that requires it applies; otherwise it is not required. There is no tenant-wide switch.
+- Login is a two-step contract. `AuthenticateAsync` returns `AuthSuccess`, `AuthMfaRequired` or `AuthFailure`; `VerifyMfaAsync` finishes it against a stateful challenge that is single-use, attempt-limited (counted *before* checking the code) and expiring.
+- TOTP secrets are encrypted with Cipher (AAD is tenant and principal), replays are rejected through the last-used time step, and recovery codes are stored hashed.
+- A verified passkey satisfies MFA by default (`PasskeySatisfiesMfa`).
+
+## Sessions
+
+Sessions are Cipher-signed JWTs that embed the resolved **permissions** (not roles). Authorization is local claim checking with no database call per request. The trade-off is that role changes apply at the next token, so keep sessions short (15 minutes by default).
+
+## Hardening
+
+- An unknown tenant, an unknown user and a wrong password all return the same failure and take similar time, so accounts cannot be enumerated.
+- Accounts lock after repeated failures.
+- Password hashes are upgraded transparently when the iteration count grows.
+
+## Multi-tenancy and admin
+
+Every login names its tenant, and services act on the ambient Bedrock tenant, failing fast when none is set. Superadmin operations (`ITenantAdmin`) require `UseSystem()` and Bedrock's system connection. Deletes are hard deletes, with dependents removed explicitly and through foreign-key cascades; history is Chronicle's job.
+
+`PassportDb.GenerateSchemaScript()` produces the DDL and RLS for every table.
+
+## Configuration
+
+Section `Passport`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `Issuer` | `passport` | Token issuer |
+| `SessionKeyId` | `passport-session` | Cipher key used to sign sessions (created on first use) |
+| `MfaKeyId` | `passport-mfa` | Cipher key used to encrypt MFA secrets |
+| `SessionLifetime` | `15 min` | Lifetime of a session token |
+| `MfaChallengeLifetime` | `5 min` | How long an MFA challenge is valid |
+| `MaxMfaAttempts` | `5` | Wrong codes allowed per challenge |
+| `MaxFailedPasswordAttempts` | `5` | Failures before lockout |
+| `LockoutDuration` | `15 min` | Length of a lockout |
+| `MinPasswordLength` | `12` | Minimum password length |
+| `RecoveryCodeCount` | `10` | Recovery codes issued |
+| `TotpIssuer` | none | Name shown in authenticator apps; set it to your product's name (left out of the QR code when empty) |
+| `PasskeySatisfiesMfa` | `true` | A verified passkey counts as MFA |
+| `TenantClaim` / `PermissionClaim` | `tenant_id` / `perm` | Claim names in the token |
+
+## Depends on
+
+Cipher, Bedrock.
