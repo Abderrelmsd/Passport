@@ -106,3 +106,25 @@ Section `Passport`.
 ## Depends on
 
 Cipher, Bedrock.
+
+## Passport.Server (OAuth 2.0 / OpenID Connect)
+
+An OAuth 2.0 / OpenID Connect server for Passport, on OpenIddict.
+
+- **Flows:** authorization code with PKCE (always required), client credentials, rotating refresh tokens; discovery, JWKS,
+  user info, end session, revocation and introspection.
+- **Scopes → permissions:** each scope names the permissions a token may carry (`ScopeDefinition`); user tokens carry the user's
+  permissions within the scopes, read again at every refresh; a scope with no list (`api`) means all of the user's.
+- **Consent:** implicit (first party), explicit (the product's consent page gets a short-lived `consent_token` bound to user,
+  client and scopes, and posts the decision back), or external (an administrator allows the client). Decisions are remembered.
+- **Clients** (`IClientRegistry`) belong to a tenant or are first party; a tenant's client serves only that tenant's users and its
+  client-credentials tokens act for that tenant.
+- **API keys** (`IApiKeys`): `pk_<id>_<secret>`, shown once, hashed, scoped, revocable, sent as `X-Api-Key` or `Authorization: ApiKey`.
+- **Validation:** `TokenScheme` and `ApiKeyScheme` authenticate API calls; claims use Passport's tenant and permission claim types.
+
+```csharp
+services.AddPassport(catalog);
+services.AddPassportServer(db => db.UseNpgsql(connectionString), o => { o.Issuer = new("https://id.example"); o.UserScheme = "Cookies";
+    o.SigningKey = ...; o.EncryptionKey = ...; o.Scopes = [PassportServerScopes.Api, new("orders", "Read your orders", ["orders.read"])]; });
+app.UseAuthentication(); app.UseAuthorization(); app.MapPassportServer();
+```
