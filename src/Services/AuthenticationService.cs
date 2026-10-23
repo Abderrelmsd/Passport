@@ -98,6 +98,7 @@ internal sealed class AuthenticationService(
         cred.LockedUntil = null;
         if (hasher.NeedsRehash(cred.Hash)) { cred.Hash = hasher.Hash(r.Password!); cred.UpdatedAt = now; }
         await db.SaveChangesAsync(ct);
+        if (_o.RequireConfirmedEmail && principal.EmailConfirmedAt is null) return new Primary(null, AuthFailureReason.EmailNotConfirmed);
         return new Primary(principal, null);
     }
 
@@ -161,14 +162,94 @@ internal sealed class AuthenticationService(
         return await Issue(db, principal, mfaVerified: required && satisfiesMfa, ct);
     }
 
-    private async Task<AuthResult> Issue(PassportDb db, Principal principal, bool mfaVerified, CancellationToken ct)
+    private async Task<AuthResult> Issue(PassportDb db, Principal principal, bool mfaVerified, CancellationToken ct, RefreshToken? replaces = null)
     {
+        var family = replaces?.FamilyId;
         var permissions = await PrincipalService.ResolvePermissions(db, principal.Id, ct);
-        principal.LastLoginAt = time.GetUtcNow();
+        var now = time.GetUtcNow();
+        if (family is null) principal.LastLoginAt = now;
+        string? refresh = null;
+        DateTimeOffset? refreshExpires = null;
+        if (_o.RefreshLifetime > TimeSpan.Zero)
+        {
+            var (row, token) = NewRefreshToken(principal, family ?? Guid.NewGuid(), mfaVerified, now);
+            db.RefreshTokens.Add(row);
+            if (replaces is not null) replaces.ReplacedById = row.Id;
+            (refresh, refreshExpires) = (token, row.ExpiresAt);
+        }
+
         await db.SaveChangesAsync(ct);
-        var (token, expires) = await sessions.IssueAsync(principal.Id, principal.TenantId, permissions, mfaVerified, ct);
-        return new AuthSuccess(token, principal.Id, principal.TenantId, permissions, expires);
+        var (session, expires) = await sessions.IssueAsync(principal.Id, principal.TenantId, permissions, mfaVerified, ct);
+        return new AuthSuccess(session, principal.Id, principal.TenantId, permissions, expires, refresh, refreshExpires);
     }
+
+    // ---- refresh tokens ------------------------------------------------------------------------------------
+
+    public async Task<AuthResult> RefreshAsync(string tenantId, string refreshToken, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId) || !TryParseRefresh(refreshToken, out var id, out var secret)) return new AuthFailure(AuthFailureReason.RefreshInvalid);
+        using var _ = tenants.Use(tenantId);
+        await using var db = dbf.CreateTenant();
+        var now = time.GetUtcNow();
+        var row = await db.RefreshTokens.SingleOrDefaultAsync(t => t.Id == id, ct);
+        if (row is null || !hashes.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(row.Hash), System.Text.Encoding.UTF8.GetBytes(hashes.HashHex(secret))))
+            return new AuthFailure(AuthFailureReason.RefreshInvalid);
+
+        if (row.ReplacedById is not null || row.RevokedAt is not null)
+        {
+            // A spent token presented again was copied: sign that whole sign-in out.
+            if (row.ReplacedById is not null) await RevokeFamilyAsync(db, row.FamilyId, now, ct);
+            return new AuthFailure(AuthFailureReason.RefreshInvalid);
+        }
+
+        if (row.ExpiresAt <= now) return new AuthFailure(AuthFailureReason.RefreshInvalid);
+        var principal = await db.Principals.SingleOrDefaultAsync(p => p.Id == row.PrincipalId, ct);
+        if (principal is null || !principal.IsActive)
+        {
+            await RevokeFamilyAsync(db, row.FamilyId, now, ct);
+            return new AuthFailure(AuthFailureReason.AccountDisabled);
+        }
+
+        return await Issue(db, principal, row.MfaVerified, ct, row);
+    }
+
+    public async Task SignOutAsync(string tenantId, string refreshToken, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId) || !TryParseRefresh(refreshToken, out var id, out var secret)) return;
+        using var _ = tenants.Use(tenantId);
+        await using var db = dbf.CreateTenant();
+        var row = await db.RefreshTokens.SingleOrDefaultAsync(t => t.Id == id, ct);
+        if (row is null || row.Hash != hashes.HashHex(secret)) return;
+        await RevokeFamilyAsync(db, row.FamilyId, time.GetUtcNow(), ct);
+    }
+
+    internal static async Task RevokeFamilyAsync(PassportDb db, Guid family, DateTimeOffset now, CancellationToken ct)
+    {
+        foreach (var token in await db.RefreshTokens.Where(t => t.FamilyId == family && t.RevokedAt == null).ToListAsync(ct)) token.RevokedAt = now;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private (RefreshToken Row, string Token) NewRefreshToken(Principal principal, Guid family, bool mfaVerified, DateTimeOffset now)
+    {
+        var secret = Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var row = new RefreshToken
+        {
+            TenantId = principal.TenantId, PrincipalId = principal.Id, FamilyId = family, Hash = hashes.HashHex(secret), MfaVerified = mfaVerified,
+            CreatedAt = now, ExpiresAt = now + _o.RefreshLifetime,
+        };
+        return (row, $"{row.Id:N}.{secret}");
+    }
+
+    private static bool TryParseRefresh(string? token, out Guid id, out string secret)
+    {
+        (id, secret) = (Guid.Empty, "");
+        var dot = token?.IndexOf('.') ?? -1;
+        if (dot != 32 || !Guid.TryParseExact(token![..dot], "N", out id)) return false;
+        secret = token[(dot + 1)..];
+        return secret.Length >= 32;
+    }
+
+    internal static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private async Task<bool> CheckSecondFactor(PassportDb db, Principal principal, string code, DateTimeOffset now, CancellationToken ct)
     {

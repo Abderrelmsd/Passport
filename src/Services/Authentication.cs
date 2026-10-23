@@ -26,11 +26,17 @@ public enum AuthFailureReason
     ChallengeExpired,
     ChallengeInvalid,
     MethodNotConfigured,
+    /// <summary>The email is not confirmed yet (<see cref="PassportOptions.RequireConfirmedEmail"/>).</summary>
+    EmailNotConfirmed,
+    /// <summary>The refresh token is unknown, expired, revoked or was already used.</summary>
+    RefreshInvalid,
 }
 
 public abstract record AuthResult;
 
-public sealed record AuthSuccess(string SessionToken, Guid PrincipalId, string TenantId, IReadOnlyList<string> Permissions, DateTimeOffset ExpiresAt) : AuthResult;
+/// <summary>Signed in: a short session token, and a refresh token to get the next one (null when <see cref="PassportOptions.RefreshLifetime"/> is zero).</summary>
+public sealed record AuthSuccess(string SessionToken, Guid PrincipalId, string TenantId, IReadOnlyList<string> Permissions, DateTimeOffset ExpiresAt,
+    string? RefreshToken = null, DateTimeOffset? RefreshExpiresAt = null) : AuthResult;
 
 /// <summary>Primary factor passed; complete with <see cref="IAuthenticationService.VerifyMfaAsync"/>.</summary>
 public sealed record AuthMfaRequired(Guid ChallengeId, DateTimeOffset ExpiresAt) : AuthResult;
@@ -44,6 +50,15 @@ public interface IAuthenticationService
 
     /// <summary>Step two: completes a stateful, single-use, attempt-limited <c>MfaChallenge</c> with a TOTP or recovery code.</summary>
     Task<AuthResult> VerifyMfaAsync(string tenantId, Guid challengeId, string code, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A new session and refresh token for a refresh token (permissions resolved again). The old token is spent; presenting a spent one revokes
+    /// its whole family (it was copied), and fails with <see cref="AuthFailureReason.RefreshInvalid"/>.
+    /// </summary>
+    Task<AuthResult> RefreshAsync(string tenantId, string refreshToken, CancellationToken cancellationToken = default);
+
+    /// <summary>Signs a device out: revokes the refresh token's family. Unknown tokens are ignored.</summary>
+    Task SignOutAsync(string tenantId, string refreshToken, CancellationToken cancellationToken = default);
 }
 
 /// <summary>What a validated session token says about its holder. Permissions are embedded, so authorization needs no database hit.</summary>

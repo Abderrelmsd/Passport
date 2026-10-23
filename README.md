@@ -55,6 +55,25 @@ Sessions are Cipher-signed JWTs that embed the resolved **permissions** (not rol
 - Accounts lock after repeated failures.
 - Password hashes are upgraded transparently when the iteration count grows.
 
+## Self-service accounts
+
+`IAccountService` (on the ambient tenant): `RegisterAsync` creates a principal with a password and returns an email-confirmation token;
+`ConfirmEmailAsync`, `RequestPasswordResetAsync` / `ResetPasswordAsync` and `ChangePasswordAsync` finish the steps. Tokens are single-use,
+expiring (`EmailConfirmationLifetime`, `PasswordResetLifetime`) and stored hashed; a new one replaces the open ones of its purpose.
+Passport sends no email: the product delivers the token. A reset or change signs every device out. `RequireConfirmedEmail` refuses
+password sign-in until the email is confirmed.
+
+## Refresh tokens
+
+A sign-in also returns a refresh token (`RefreshLifetime`, 14 days; zero turns them off). `RefreshAsync` spends it for a new session and
+a new refresh token, with permissions resolved again. Presenting a spent token again means it was copied: its whole sign-in (the token
+family) is revoked. `SignOutAsync` revokes a sign-in. Only token hashes are stored.
+
+## Accounts in their own database
+
+`AddPassportDataSource(dataSource, realm)` keeps Passport's tables in one database for one realm, apart from the product's Bedrock tenancy,
+for a product whose users belong to many organizations: the realm is set on each connection, so row-level security still applies.
+
 ## Multi-tenancy and admin
 
 Every login names its tenant, and services act on the ambient Bedrock tenant, failing fast when none is set. Superadmin operations (`ITenantAdmin`) require `UseSystem()` and Bedrock's system connection. Deletes are hard deletes, with dependents removed explicitly and through foreign-key cascades; history is Chronicle's job.
@@ -79,6 +98,9 @@ Section `Passport`.
 | `RecoveryCodeCount` | `10` | Recovery codes issued |
 | `TotpIssuer` | none | Name shown in authenticator apps; set it to your product's name (left out of the QR code when empty) |
 | `PasskeySatisfiesMfa` | `true` | A verified passkey counts as MFA |
+| `RefreshLifetime` | `14 days` | Life of a refresh token (zero: none issued) |
+| `EmailConfirmationLifetime` / `PasswordResetLifetime` | `3 days` / `1 h` | Life of account tokens |
+| `RequireConfirmedEmail` | `false` | Refuse password sign-in until the email is confirmed |
 | `TenantClaim` / `PermissionClaim` | `tenant_id` / `perm` | Claim names in the token |
 
 ## Depends on
