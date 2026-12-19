@@ -7,7 +7,7 @@ It covers tenants, users (principals), roles and permissions, several sign-in me
 ## Install
 
 ```bash
-dotnet add package Passport
+dotnet add package abderrelmsd.Passport
 ```
 
 ## Quick start
