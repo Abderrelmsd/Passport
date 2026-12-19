@@ -4,6 +4,7 @@
     <PackageProjectUrl>https://github.com/Abderrelmsd/Passport</PackageProjectUrl>
     <PackageId>Passport</PackageId>
     <Description>Embedded identity, tenancy and authorization: password/OIDC/SAML/LDAP/passkey auth methods, MFA (TOTP), tenant-owned roles over a fixed permission catalog, permission-bearing session tokens.</Description>
+    <PackageTags>dotnet;csharp;authentication;authorization;identity;mfa;oidc;saml;passkeys</PackageTags>
     <RootNamespace>Passport</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
