@@ -54,7 +54,11 @@ public interface IPrincipalService
     Task<PrincipalView?> FindByIdentifierAsync(string identifier, CancellationToken ct = default);
     /// <summary>Principals of the tenant ordered by identifier; <paramref name="search"/> matches identifier/display name (case-insensitive contains).</summary>
     Task<IReadOnlyList<PrincipalView>> ListAsync(int skip = 0, int take = 50, string? search = null, CancellationToken ct = default);
+    /// <summary>The principals among <paramref name="principalIds"/> (unknown ids are left out), without their roles: for lists of people.</summary>
+    Task<IReadOnlyList<PrincipalView>> GetManyAsync(IReadOnlyCollection<Guid> principalIds, CancellationToken ct = default);
     Task SetActiveAsync(Guid principalId, bool active, CancellationToken ct = default);
+    /// <summary>Changes the name shown for the principal (1 to 200 characters).</summary>
+    Task SetDisplayNameAsync(Guid principalId, string displayName, CancellationToken ct = default);
     /// <summary>Hard delete with all credentials, links, factors and assignments.</summary>
     Task DeleteAsync(Guid principalId, CancellationToken ct = default);
 

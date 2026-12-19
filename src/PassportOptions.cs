@@ -21,6 +21,21 @@ public sealed class PassportOptions
     /// <summary>A verified passkey (user-verifying by design) satisfies MFA.</summary>
     public bool PasskeySatisfiesMfa { get; set; } = true;
 
+    /// <summary>How long a refresh token stays usable (each use issues a new one); <see cref="TimeSpan.Zero"/> issues none.</summary>
+    public TimeSpan RefreshLifetime { get; set; } = TimeSpan.FromDays(14);
+    /// <summary>How long an email confirmation link works.</summary>
+    public TimeSpan EmailConfirmationLifetime { get; set; } = TimeSpan.FromDays(3);
+    /// <summary>How long a password reset link works.</summary>
+    public TimeSpan PasswordResetLifetime { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>
+    /// The shortest time between two confirmation or reset emails to one account, however many clients ask: while the open
+    /// token of a purpose is younger than this, no new one is issued (the request answers null, and the open link keeps
+    /// working). <see cref="TimeSpan.Zero"/> (the default) issues one on every request.
+    /// </summary>
+    public TimeSpan AccountEmailInterval { get; set; } = TimeSpan.Zero;
+    /// <summary>Refuse password sign-in until the email is confirmed (<see cref="AuthFailureReason.EmailNotConfirmed"/>).</summary>
+    public bool RequireConfirmedEmail { get; set; }
+
     public string TenantClaim { get; set; } = "tenant_id";
     public string PermissionClaim { get; set; } = "perm";
 }

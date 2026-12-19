@@ -30,7 +30,7 @@ internal sealed class KeyProvisioner(IKeyStore keys)
 }
 
 internal sealed class MfaService(IPassportDbFactory dbf, IEncryptionService encryption, IHashService hashes, KeyProvisioner provisioner,
-    IOptions<PassportOptions> options, ITenantContext tenant, TimeProvider time) : IMfaService
+    IOptions<PassportOptions> options, IPassportTenant tenant, TimeProvider time) : IMfaService
 {
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
     private readonly PassportOptions _o = options.Value;

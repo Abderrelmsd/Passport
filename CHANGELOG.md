@@ -6,6 +6,7 @@ All notable changes to Passport are recorded here. The format follows [Keep a Ch
 
 ### Changed
 
+- Now includes the work from the feature branches (`feature/accounts`, `feature/realm`, `feature/server`); the package version is 0.7.0. Earlier history lives on those branches.
 - NuGet package ID is now `Abderrelmsd.Passport` (the `Abderrelmsd.` prefix avoids clashes on nuget.org). Namespaces and assembly names are unchanged. Packages come from nuget.org, so the GitHub Packages feed and its sign-in are gone from `nuget.config` and CI.
 - Internal package references aligned to the versions now in this set: Bedrock 0.1.0 to 0.4.1, Cipher 0.1.0 to 0.2.0.
 

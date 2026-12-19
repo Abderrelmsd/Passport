@@ -6,7 +6,7 @@ using Passport.Data;
 
 namespace Passport;
 
-internal sealed class RoleService(IPassportDbFactory dbf, IPermissionCatalog catalog, ITenantContext tenant) : IRoleService
+internal sealed class RoleService(IPassportDbFactory dbf, IPermissionCatalog catalog, IPassportTenant tenant) : IRoleService
 {
     public async Task<RoleView> CreateAsync(string name, IEnumerable<string> permissions, bool mfaRequired = false, CancellationToken ct = default)
     {
@@ -69,7 +69,7 @@ internal sealed class RoleService(IPassportDbFactory dbf, IPermissionCatalog cat
     }
 }
 
-internal sealed class PrincipalService(IPassportDbFactory dbf, IPasswordHasher hasher, IOptions<PassportOptions> options, ITenantContext tenant, TimeProvider time) : IPrincipalService
+internal sealed class PrincipalService(IPassportDbFactory dbf, IPasswordHasher hasher, IOptions<PassportOptions> options, IPassportTenant tenant, TimeProvider time) : IPrincipalService
 {
     public static string Normalize(string identifier) => identifier.Trim().ToLowerInvariant();
 
@@ -115,6 +115,24 @@ internal sealed class PrincipalService(IPassportDbFactory dbf, IPasswordHasher h
         var links = await db.PrincipalRoles.Where(x => ids.Contains(x.PrincipalId)).ToListAsync(ct);
         var roleNames = (await db.Roles.ToListAsync(ct)).ToDictionary(r => r.Id, r => r.Name);
         return [.. page.Select(p => ToView(p, [.. links.Where(l => l.PrincipalId == p.Id).Select(l => roleNames.GetValueOrDefault(l.RoleId, "?")).Order()]))];
+    }
+
+    public async Task<IReadOnlyList<PrincipalView>> GetManyAsync(IReadOnlyCollection<Guid> principalIds, CancellationToken ct = default)
+    {
+        if (principalIds.Count == 0) return [];
+        await using var db = TenantDb();
+        var ids = principalIds.Distinct().ToList();
+        var found = await db.Principals.Where(p => ids.Contains(p.Id)).OrderBy(p => p.Identifier).ToListAsync(ct);
+        return [.. found.Select(p => ToView(p, []))];
+    }
+
+    public async Task SetDisplayNameAsync(Guid principalId, string displayName, CancellationToken ct = default)
+    {
+        var name = displayName?.Trim() ?? "";
+        if (name.Length is 0 or > 200) throw new PassportValidationException("A display name has 1 to 200 characters.");
+        await using var db = TenantDb();
+        (await Get(db, principalId, ct)).DisplayName = name;
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task SetActiveAsync(Guid principalId, bool active, CancellationToken ct = default)
@@ -257,7 +275,7 @@ internal sealed class PrincipalService(IPassportDbFactory dbf, IPasswordHasher h
     }
 }
 
-internal sealed class TenantAdmin(IPassportDbFactory dbf, ITenantContext tenant, TimeProvider time) : ITenantAdmin
+internal sealed class TenantAdmin(IPassportDbFactory dbf, IPassportTenant tenant, TimeProvider time) : ITenantAdmin
 {
     public async Task<Tenant> CreateAsync(string id, string name, string defaultLocale = "en", CancellationToken ct = default)
     {

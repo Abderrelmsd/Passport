@@ -18,6 +18,8 @@ public sealed class PassportDb(DbContextOptions<PassportDb> options, ITenantCont
     public DbSet<MfaFactor> MfaFactors => Set<MfaFactor>();
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
     public DbSet<MfaChallenge> MfaChallenges => Set<MfaChallenge>();
+    public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder mb)
     {
@@ -47,6 +49,22 @@ public sealed class PassportDb(DbContextOptions<PassportDb> options, ITenantCont
             e.ToTable("passport_principal_roles"); e.HasKey(x => new { x.PrincipalId, x.RoleId });
             e.HasOne<Principal>().WithMany().HasForeignKey(x => x.PrincipalId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        mb.Entity<AccountToken>(e =>
+        {
+            e.ToTable("passport_account_tokens"); e.HasKey(x => x.Id);
+            e.Property(x => x.Purpose).HasMaxLength(20);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.PrincipalId, x.Purpose });
+            e.HasOne<Principal>().WithMany().HasForeignKey(x => x.PrincipalId).OnDelete(DeleteBehavior.Cascade);
+        });
+        mb.Entity<RefreshToken>(e =>
+        {
+            e.ToTable("passport_refresh_tokens"); e.HasKey(x => x.Id);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.FamilyId });
+            e.HasOne<Principal>().WithMany().HasForeignKey(x => x.PrincipalId).OnDelete(DeleteBehavior.Cascade);
         });
 
         mb.Entity<PasswordCredential>(e =>
