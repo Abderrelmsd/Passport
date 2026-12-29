@@ -8,9 +8,9 @@
     <RootNamespace>Passport.Server</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="OpenIddict.AspNetCore" Version="7.7.2" />
-    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.7.2" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
+    <PackageReference Include="OpenIddict.AspNetCore" Version="7.10.1" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
